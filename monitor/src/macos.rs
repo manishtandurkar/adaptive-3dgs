@@ -7,8 +7,8 @@ use core_foundation::dictionary::{CFDictionary, CFDictionaryRef};
 use core_foundation::number::CFNumber;
 use core_foundation::string::{CFString, CFStringRef};
 use objc2::rc::Retained;
-use objc2::runtime::ProtocolObject;
-use objc2_foundation::NSProcessInfo;
+use objc2::runtime::{NSObjectProtocol, ProtocolObject};
+use objc2_foundation::{NSActivityOptions, NSProcessInfo, NSString};
 use objc2_metal::{MTLCreateSystemDefaultDevice, MTLDevice};
 
 use crate::OsReadings;
@@ -30,12 +30,23 @@ unsafe extern "C" {
 
 pub struct Reader {
     device: Option<Retained<ProtocolObject<dyn MTLDevice>>>,
+    /// Held for the monitor's lifetime. Opts the process out of App Nap, which
+    /// otherwise throttles Brush's rendering about 30 s after it stops being the
+    /// frontmost app and would distort every measurement. Idle system sleep stays
+    /// allowed.
+    _activity: Retained<ProtocolObject<dyn NSObjectProtocol>>,
 }
 
 impl Reader {
     pub fn new() -> Self {
+        let options = NSActivityOptions(
+            NSActivityOptions::UserInitiatedAllowingIdleSystemSleep.0
+                | NSActivityOptions::LatencyCritical.0,
+        );
+        let reason = NSString::from_str("resource-pressure measurement");
         Self {
             device: MTLCreateSystemDefaultDevice(),
+            _activity: NSProcessInfo::processInfo().beginActivityWithOptions_reason(options, &reason),
         }
     }
 

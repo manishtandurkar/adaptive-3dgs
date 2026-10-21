@@ -9,13 +9,17 @@ plus a paper with benchmarked results.
 
 ## Status
 
-Week 2 (resource monitor) in progress. Week 1 setup done on macOS.
+Week 4. Adaptive policy running live on macOS. Windows work deferred.
 
 - [x] Brush builds and renders the bonsai scene on macOS (Apple M5, Metal)
-- [ ] Brush verified on the Windows test laptop
+- [ ] Brush verified on the Windows test laptop (deferred)
 - [x] Literature re-check: gap holds for 3DGS, claim narrowed (see `research.md`)
 - [x] Resource monitor, macOS backend (`monitor/`, see `monitor/README.md`)
-- [ ] Resource monitor, Windows backend (DXGI)
+- [ ] Resource monitor, Windows backend (DXGI) (deferred)
+- [x] Importance-ordered scenes and runtime detail tiers with GPU eviction
+- [x] Per-tier render time, memory and PSNR/SSIM/LPIPS on the M5
+- [x] Adaptive policy in C++ with hysteresis and doctest tests (`policy/`), live in Brush
+- [ ] Baselines and benchmark harness (weeks 5-6)
 
 ## System overview
 
@@ -23,7 +27,7 @@ Week 2 (resource monitor) in progress. Week 1 setup done on macOS.
 |---|---|---|
 | Base renderer | [Brush](https://github.com/ArthurBrussee/brush) (forked, in `external/brush`) | Rust |
 | Resource monitor | Samples GPU memory (DXGI on Windows, Metal on macOS), frame time, thermal/power | Rust |
-| Adaptive policy | Maps monitor readings to a detail level (Gaussian count / LOD tier) | C++ |
+| Adaptive policy | Maps monitor readings to a detail tier, with hysteresis (`policy/`) | C++ (Rust FFI) |
 | Benchmark harness | Fixed-detail baseline vs. adaptive, same machine per pair; PSNR/SSIM/LPIPS | Python |
 | Live demo | Fly-through with on-screen detail level, memory pressure, frame time | Rust |
 
@@ -32,6 +36,8 @@ Week 2 (resource monitor) in progress. Week 1 setup done on macOS.
 ```
 external/brush/        Brush renderer (git submodule, our fork)
 monitor/               Resource-pressure monitor (Rust crate, linked into Brush)
+policy/                Adaptive detail policy (C++ + Rust bindings, doctest tests)
+tools/                 Scene ordering, tier quality metrics, memory-pressure generator
 scripts/get_scenes.sh  Downloads pretrained scenes into scenes/
 scenes/                Scene files (not committed)
 CLAUDE.md              Project brief and conventions
@@ -96,6 +102,31 @@ cargo build --release              # first build takes ~10-15 min
 ```
 
 On Windows the binary is `target\release\brush.exe`.
+
+### 6. Adaptive rendering
+
+Reorder the scene so the most important Gaussians come first (a lower tier then renders
+the first N), and run Brush with the policy on:
+
+```
+.venv/bin/python tools/order_gaussians.py scenes/bonsai/point_cloud.ply scenes/bonsai/point_cloud_ordered.ply
+cd external/brush
+ADAPTIVE_MODE=policy ADAPTIVE_CONTINUOUS=1 ADAPTIVE_LOG=../../logs/run.csv RUST_LOG=info \
+  ./target/release/brush --with-viewer ../../scenes/bonsai/point_cloud_ordered.ply
+```
+
+`ADAPTIVE_MODE=fixed:0.5` renders a fixed fraction instead. To induce memory pressure,
+run `.venv/bin/python tools/memhog.py --gb 7` in another terminal. Per-tier measurements:
+
+```
+cargo run --release -p brush-app --example tier_sweep -- \
+  --ply ../../scenes/bonsai/point_cloud_ordered.ply --cameras ../../scenes/bonsai/cameras.json \
+  --out ../../logs/tiers_bonsai
+cd ../.. && SSL_CERT_FILE=/etc/ssl/cert.pem .venv/bin/python tools/tier_quality.py logs/tiers_bonsai
+```
+
+`SSL_CERT_FILE` is only needed the first time on a python.org Python, so LPIPS can download
+its AlexNet weights.
 
 The scene looks best when viewed from around the central table; views far from the
 original capture cameras show floaters and smearing, which is expected for 3DGS.

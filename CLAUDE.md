@@ -111,11 +111,9 @@ novelty claim and must not get blurred.
   for turning logged results into paper figures.
 - **Build**: CMake for any standalone C++ components, kept cross-platform (team uses both Mac
   and Windows laptops).
-- **Version control**: Git/GitHub, shared repo.
 - **Testing**: doctest (header vendored in the repo) for correctness checks on the decision
   policy logic.
-- **Python env**: project-local `.venv` (numpy, pandas, matplotlib, scipy, torch,
-  torchmetrics, lpips, scikit-image, psutil, plyfile, opencv). No CUDA toolkit, conda, or WSL.
+- **Python env**: project-local `.venv` (packages listed in README). No CUDA toolkit, conda, or WSL.
 
 ## Team devices
 

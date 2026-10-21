@@ -66,11 +66,16 @@ pub struct Sample {
     pub num_splats: Option<u32>,
     pub burn_bytes_in_use: Option<u64>,
     pub burn_bytes_reserved: Option<u64>,
+    /// Detail tier chosen by the adaptive policy (0 = full detail).
+    pub tier: Option<u32>,
+    /// Policy pressure-reason bits behind the current tier (see `adaptive-policy`).
+    pub pressure_reasons: Option<u32>,
 }
 
 pub const CSV_HEADER: &str = "t_ms,gpu_alloc_bytes,gpu_budget_bytes,gpu_headroom_bytes,\
 sys_mem_pressure,sys_mem_free_pct,thermal_state,on_battery,battery_pct,low_power_mode,\
-render_ms,render_count,ui_frame_ms,num_splats,burn_bytes_in_use,burn_bytes_reserved";
+render_ms,render_count,ui_frame_ms,num_splats,burn_bytes_in_use,burn_bytes_reserved,\
+tier,pressure_reasons";
 
 fn cell<T: ToString>(v: Option<T>) -> String {
     v.map_or_else(String::new, |v| v.to_string())
@@ -96,6 +101,8 @@ impl Sample {
             cell(self.num_splats),
             cell(self.burn_bytes_in_use),
             cell(self.burn_bytes_reserved),
+            cell(self.tier),
+            cell(self.pressure_reasons),
         ]
         .join(",")
     }
@@ -128,6 +135,8 @@ struct AppState {
     num_splats: Option<u32>,
     burn_bytes_in_use: Option<u64>,
     burn_bytes_reserved: Option<u64>,
+    tier: Option<u32>,
+    pressure_reasons: Option<u32>,
 }
 
 struct Shared {
@@ -159,6 +168,12 @@ impl MonitorHandle {
         let mut app = self.shared.app.lock().unwrap();
         app.burn_bytes_in_use = Some(bytes_in_use);
         app.burn_bytes_reserved = Some(bytes_reserved);
+    }
+
+    pub fn set_detail(&self, tier: u32, pressure_reasons: u32) {
+        let mut app = self.shared.app.lock().unwrap();
+        app.tier = Some(tier);
+        app.pressure_reasons = Some(pressure_reasons);
     }
 
     /// Most recent sample taken by the background thread.
@@ -216,6 +231,8 @@ impl Monitor {
                             num_splats: app.num_splats,
                             burn_bytes_in_use: app.burn_bytes_in_use,
                             burn_bytes_reserved: app.burn_bytes_reserved,
+                            tier: app.tier,
+                            pressure_reasons: app.pressure_reasons,
                         }
                     };
                     *thread_shared.latest.lock().unwrap() = sample;

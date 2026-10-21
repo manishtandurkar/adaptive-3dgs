@@ -22,6 +22,7 @@ Inside Brush, `brush-app` starts the monitor at launch. Environment variables:
 | `ADAPTIVE_LOG=logs/run.csv` | Write every sample to this CSV (the directory is created if needed). Without it, nothing is written. |
 | `ADAPTIVE_INTERVAL_MS=100` | Sampling interval. |
 | `ADAPTIVE_CONTINUOUS=1` | Re-render splats every UI frame. By default Brush only re-renders when the camera moves, so a still camera would log no render times. |
+| `ADAPTIVE_MODE=policy` | Let the adaptive policy choose the detail tier from the monitor's readings. `fixed:0.5` renders a fixed fraction instead; unset or `off` leaves Brush unchanged. Needs an importance-ordered scene (`tools/order_gaussians.py`). |
 
 ```
 cd external/brush
@@ -50,6 +51,8 @@ An empty cell means the platform cannot provide that value. The monitor never fi
 | `ui_frame_ms` | Mean UI frame time since the previous sample | Brush `scene.rs` |
 | `num_splats` | Gaussians in the last rendered frame | Brush |
 | `burn_bytes_in_use`, `burn_bytes_reserved` | Burn allocator pool usage (the renderer's own tensors) | `Device::memory_pool_usage` |
+| `tier` | Detail tier chosen by the adaptive policy, 0 = full detail (empty unless `ADAPTIVE_MODE=policy`) | `policy/` |
+| `pressure_reasons` | Bits behind the tier: 1 GPU memory, 2 system memory, 4 thermal, 8 frame time, 16 power | `policy/` |
 
 ## GPU memory headroom on Apple Silicon
 
