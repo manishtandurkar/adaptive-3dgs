@@ -31,15 +31,24 @@ cargo test
 | Signal | Downgrade | Critical (drop 2 tiers) | Upgrade allowed when |
 |---|---|---|---|
 | GPU memory headroom (fraction of budget) | < 10 % | < 3 % | > 20 % |
-| System memory pressure level | warning (2) | critical (4) | normal (1) |
-| System memory free % | < 15 % | < 5 % | > 25 % |
+| System memory pressure level | warning (2), down to tier 3 at most | critical (4) | normal (1) |
+| System memory free % | < 15 %, down to tier 3 at most | < 5 % | > 25 % |
 | Thermal state | serious (2), or fair (1) with slow frames | critical (3) | nominal, or fair with fast frames |
-| Frame time (smoothed, supporting only) | > 33 ms on its own | | < 19 ms |
+| Render time per frame (smoothed, supporting only) | > 25 ms on its own | | < 12 ms |
 | Power | Low Power Mode, or on battery at ≤ 20 % caps detail at tier 2 immediately | | |
 
-"Slow frames" means the smoothed frame time is above 22 ms. Thermal "fair" alone never
+Non-critical system memory pressure on its own stops at tier 3 (35 %,
+`sysmem_floor_tier`). The renderer only holds a few hundred MB, so when another process
+holds the memory, evicting further cannot clear the pressure; it would only cost image
+quality. GPU memory headroom, thermal state, frame time and any critical reading still go
+to the lowest tier, because lowering detail does relieve those.
+
+"Slow frames" means the smoothed render time is above 16.7 ms (one 60 Hz frame). Brush
+reports the render time (render plus readback) rather than the UI frame time, because the
+UI frame time is set by vsync and the compositor more than by the rendering load. Thermal "fair" alone never
 downgrades: in the 2026-10-01 M5 run, rendering slowed while macOS still reported fair,
-so fair is only acted on together with frame time. That run predates the App Nap fix in
+so fair is only acted on together with frame time. Frame time is ignored for the first 10
+samples so slow frames while the scene loads don't count. That run predates the App Nap fix in
 the monitor and needs repeating. A signal the platform can't provide never causes a
 downgrade and never blocks an upgrade.
 

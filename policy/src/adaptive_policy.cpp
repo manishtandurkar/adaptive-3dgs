@@ -15,6 +15,7 @@ struct ap_policy {
     int backoff;
     int stable_steps;
     double frame_ema;
+    int frame_samples;
 };
 
 namespace {
@@ -117,6 +118,11 @@ Assessment assess(const ap_config &c, const ap_reading &r, double frame) {
     return a;
 }
 
+bool at_sysmem_floor(const ap_config &c, const Assessment &a, int tier) {
+    bool only_system_memory = (a.pressure & ~AP_REASON_SYSTEM_MEMORY) == 0u;
+    return only_system_memory && tier >= c.sysmem_floor_tier;
+}
+
 int clamp_tier(const ap_config &c, int tier, int min_tier) {
     return std::clamp(tier, min_tier, c.num_tiers - 1);
 }
@@ -151,12 +157,14 @@ ap_config ap_default_config(void) {
     c.free_pct_critical = 5;
     c.free_pct_low = 15;
     c.free_pct_high = 25;
-    c.frame_down_ms = 22.0;
-    c.frame_up_ms = 19.0;
+    c.frame_down_ms = 16.7;
+    c.frame_up_ms = 12.0;
     c.frame_severe_factor = 1.5;
     c.frame_ema_alpha = 0.1;
+    c.frame_warmup_steps = 10;
     c.low_battery_pct = 20;
     c.power_cap_tier = 2;
+    c.sysmem_floor_tier = 3;
     c.down_hold_steps = 3;
     c.up_hold_steps = 30;
     c.min_dwell_steps = 5;
@@ -183,6 +191,7 @@ ap_policy *ap_create(const ap_config *config) {
     p->backoff = 1;
     p->stable_steps = 0;
     p->frame_ema = kUnknown;
+    p->frame_samples = 0;
     return p;
 }
 
@@ -198,7 +207,7 @@ ap_decision ap_step(ap_policy *policy, const ap_reading *reading) {
     ap_policy &p = *policy;
     const ap_config &c = p.config;
 
-    if (known(reading->frame_ms)) {
+    if (known(reading->frame_ms) && ++p.frame_samples > c.frame_warmup_steps) {
         if (known(p.frame_ema)) {
             p.frame_ema += c.frame_ema_alpha * (reading->frame_ms - p.frame_ema);
         } else {
@@ -220,12 +229,15 @@ ap_decision ap_step(ap_policy *policy, const ap_reading *reading) {
         if (p.dwell >= c.down_hold_steps) {
             next = p.tier + 2;
         }
-    } else if (a.pressure != 0u) {
+    } else if (a.pressure != 0u && !at_sysmem_floor(c, a, p.tier)) {
         p.up_count = 0;
         p.down_count += 1;
         if (p.down_count >= c.down_hold_steps && p.dwell >= c.min_dwell_steps) {
             next = p.tier + 1;
         }
+    } else if (a.pressure != 0u) {
+        p.down_count = 0;
+        p.up_count = 0;
     } else if (a.blocking == 0u) {
         p.down_count = 0;
         p.up_count += 1;

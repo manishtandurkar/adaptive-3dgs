@@ -19,7 +19,8 @@ Week 4. Adaptive policy running live on macOS. Windows work deferred.
 - [x] Importance-ordered scenes and runtime detail tiers with GPU eviction
 - [x] Per-tier render time, memory and PSNR/SSIM/LPIPS on the M5
 - [x] Adaptive policy in C++ with hysteresis and doctest tests (`policy/`), live in Brush
-- [ ] Baselines and benchmark harness (weeks 5-6)
+- [x] Baselines as `ADAPTIVE_MODE`s, benchmark harness, on-screen overlay
+- [ ] Sustained thermal benchmark runs and Windows runs (need the hardware and an attended machine)
 
 ## System overview
 
@@ -115,14 +116,31 @@ ADAPTIVE_MODE=policy ADAPTIVE_CONTINUOUS=1 ADAPTIVE_LOG=../../logs/run.csv RUST_
   ./target/release/brush --with-viewer ../../scenes/bonsai/point_cloud_ordered.ply
 ```
 
-`ADAPTIVE_MODE=fixed:0.5` renders a fixed fraction instead. To induce memory pressure,
-run `.venv/bin/python tools/memhog.py --gb 7` in another terminal. Per-tier measurements:
+An overlay in the viewport shows the mode, detail level, GPU and system memory, thermal
+state and render time. Other modes (the comparison baselines) are listed in
+`monitor/README.md`. To induce memory pressure by hand, run
+`.venv/bin/python tools/memhog.py --target-free-pct 25` in another terminal.
+
+Benchmark every mode through the same scenario on this machine, then summarise:
+
+```
+.venv/bin/python tools/run_bench.py --scenario memory          # ~10 min, leave the window visible
+.venv/bin/python tools/run_bench.py --scenario sustained --duration 900 --modes off thermal-step policy
+.venv/bin/python tools/bench_report.py logs/bench_<date>_m5_bonsai_memory \
+  --tiers logs/<tier sweep>/summary.csv
+```
+
+`bench_report.py` writes `report.csv` (per mode and phase: detail, GPU memory, render
+and frame times, and the PSNR/SSIM/LPIPS that detail level costs) and `timeline.png`.
+
+Per-tier measurements and a before/after image:
 
 ```
 cargo run --release -p brush-app --example tier_sweep -- \
   --ply ../../scenes/bonsai/point_cloud_ordered.ply --cameras ../../scenes/bonsai/cameras.json \
   --out ../../logs/tiers_bonsai
 cd ../.. && SSL_CERT_FILE=/etc/ssl/cert.pem .venv/bin/python tools/tier_quality.py logs/tiers_bonsai
+.venv/bin/python tools/compare_tiers.py logs/tiers_bonsai DSCF5565 --out logs/compare.png
 ```
 
 `SSL_CERT_FILE` is only needed the first time on a python.org Python, so LPIPS can download

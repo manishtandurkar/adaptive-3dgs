@@ -45,8 +45,12 @@ pub struct Config {
     pub frame_up_ms: c_double,
     pub frame_severe_factor: c_double,
     pub frame_ema_alpha: c_double,
+    /// Frame samples needed before frame time is acted on.
+    pub frame_warmup_steps: c_int,
     pub low_battery_pct: c_int,
     pub power_cap_tier: c_int,
+    /// Lowest tier non-critical system memory pressure alone can push to.
+    pub sysmem_floor_tier: c_int,
     pub down_hold_steps: c_int,
     pub up_hold_steps: c_int,
     pub min_dwell_steps: c_int,
@@ -220,7 +224,7 @@ mod tests {
             on_battery: Some(false),
             battery_pct: Some(100),
             low_power_mode: Some(false),
-            frame_ms: Some(16.7),
+            frame_ms: Some(8.0),
         }
     }
 
@@ -229,6 +233,7 @@ mod tests {
         let c = Config::default();
         assert_eq!(c.tiers(), &[1.0, 0.75, 0.5, 0.35, 0.25, 0.15, 0.1]);
         assert_eq!(c.up_hold_steps, 30);
+        assert_eq!(c.sysmem_floor_tier, 3);
         assert_eq!(c.backoff_decay_steps, 300);
     }
 

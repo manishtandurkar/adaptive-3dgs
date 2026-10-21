@@ -34,7 +34,7 @@ ap_reading calm() {
     r.on_battery = 0;
     r.battery_pct = 100;
     r.low_power_mode = 0;
-    r.frame_ms = 16.7;
+    r.frame_ms = 8.0;
     return r;
 }
 
@@ -103,7 +103,7 @@ TEST_CASE("sustained pressure walks down to the lowest tier and stops") {
     ap_config c = ap_default_config();
     Policy p = make_policy(c);
     ap_reading r = calm();
-    r.sys_mem_pressure = 2;
+    r.gpu_headroom_frac = 0.05;
     ap_decision d = run(p.get(), r, 1000);
     CHECK(d.tier == c.num_tiers - 1);
     CHECK(d.fraction == doctest::Approx(c.tier_fractions[c.num_tiers - 1]));
@@ -180,7 +180,7 @@ TEST_CASE("fair thermal state with slow frames downgrades") {
     Policy p = make_policy(c);
     ap_reading r = calm();
     r.thermal_state = 1;
-    r.frame_ms = 26.0;
+    r.frame_ms = 30.0;
     ap_decision d = run(p.get(), r, 100);
     CHECK(d.tier > 0);
     CHECK((d.pressure_reasons & AP_REASON_THERMAL) != 0u);
@@ -191,7 +191,7 @@ TEST_CASE("moderately slow frames alone hold, severely slow frames downgrade") {
     ap_config c = ap_default_config();
     Policy moderate = make_policy(c);
     ap_reading r = calm();
-    r.frame_ms = 26.0;
+    r.frame_ms = 20.0;
     CHECK(run(moderate.get(), r, 300).tier == 0);
 
     Policy severe = make_policy(c);
@@ -209,6 +209,27 @@ TEST_CASE("a single slow frame is smoothed away") {
     CHECK(d.frame_ms_smoothed < 30.0);
     d = run(p.get(), r, 100);
     CHECK(d.tier == 0);
+}
+
+TEST_CASE("slow frames during warm-up are ignored") {
+    ap_config c = ap_default_config();
+    Policy p = make_policy(c);
+    ap_reading loading = calm();
+    loading.thermal_state = 1;
+    loading.frame_ms = 60.0;
+    ap_reading steady = loading;
+    steady.frame_ms = 8.0;
+    for (int i = 0; i < c.frame_warmup_steps; ++i) {
+        ap_decision d = ap_step(p.get(), &loading);
+        CHECK(d.pressure_reasons == 0u);
+        CHECK(std::isnan(d.frame_ms_smoothed));
+    }
+    for (int i = 0; i < 200; ++i) {
+        ap_decision d = ap_step(p.get(), &steady);
+        CHECK(d.tier == 0);
+        CHECK(d.pressure_reasons == 0u);
+    }
+    CHECK(ap_step(p.get(), &steady).frame_ms_smoothed == doctest::Approx(8.0));
 }
 
 TEST_CASE("low power mode caps detail immediately and lifts when it ends") {
@@ -286,6 +307,55 @@ TEST_CASE("backoff decays after a long stable period") {
     middle.gpu_headroom_frac = 0.15;
     d = run(p.get(), middle, c.backoff_decay_steps);
     CHECK(d.up_hold_steps == c.up_hold_steps);
+}
+
+TEST_CASE("system memory warning alone stops at the floor tier") {
+    ap_config c = ap_default_config();
+    Policy p = make_policy(c);
+    ap_reading r = calm();
+    r.sys_mem_pressure = 2;
+    ap_decision d = run(p.get(), r, 1000);
+    CHECK(d.tier == c.sysmem_floor_tier);
+    CHECK((d.pressure_reasons & AP_REASON_SYSTEM_MEMORY) != 0u);
+
+    ap_reading low_free = calm();
+    low_free.sys_mem_free_pct = 10;
+    Policy q = make_policy(c);
+    CHECK(run(q.get(), low_free, 1000).tier == c.sysmem_floor_tier);
+}
+
+TEST_CASE("other pressure goes below the system memory floor") {
+    ap_config c = ap_default_config();
+    ap_reading gpu = calm();
+    gpu.sys_mem_pressure = 2;
+    gpu.gpu_headroom_frac = 0.05;
+    ap_reading hot = calm();
+    hot.sys_mem_pressure = 2;
+    hot.thermal_state = 2;
+    for (const ap_reading &r : {gpu, hot}) {
+        Policy p = make_policy(c);
+        CHECK(run(p.get(), r, 1000).tier == c.num_tiers - 1);
+    }
+}
+
+TEST_CASE("critical system memory goes below the floor") {
+    ap_config c = ap_default_config();
+    Policy p = make_policy(c);
+    ap_reading r = calm();
+    r.sys_mem_pressure = 4;
+    CHECK(run(p.get(), r, 1000).tier == c.num_tiers - 1);
+}
+
+TEST_CASE("at the floor, system memory pressure still blocks upgrades") {
+    ap_config c = ap_default_config();
+    Policy p = make_policy(c);
+    ap_reading r = calm();
+    r.sys_mem_pressure = 2;
+    run(p.get(), r, 1000);
+    REQUIRE(ap_current_tier(p.get()) == c.sysmem_floor_tier);
+    ap_decision d = run(p.get(), r, 1000);
+    CHECK(d.tier == c.sysmem_floor_tier);
+    CHECK(d.changed == 0);
 }
 
 TEST_CASE("fraction always matches the configured tier") {

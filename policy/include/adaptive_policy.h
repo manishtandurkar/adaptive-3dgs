@@ -38,8 +38,10 @@ typedef struct ap_config {
     double frame_up_ms;
     double frame_severe_factor;
     double frame_ema_alpha;
+    int frame_warmup_steps;
     int low_battery_pct;
     int power_cap_tier;
+    int sysmem_floor_tier;
 
     int down_hold_steps;
     int up_hold_steps;

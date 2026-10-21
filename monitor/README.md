@@ -22,7 +22,7 @@ Inside Brush, `brush-app` starts the monitor at launch. Environment variables:
 | `ADAPTIVE_LOG=logs/run.csv` | Write every sample to this CSV (the directory is created if needed). Without it, nothing is written. |
 | `ADAPTIVE_INTERVAL_MS=100` | Sampling interval. |
 | `ADAPTIVE_CONTINUOUS=1` | Re-render splats every UI frame. By default Brush only re-renders when the camera moves, so a still camera would log no render times. |
-| `ADAPTIVE_MODE=policy` | Let the adaptive policy choose the detail tier from the monitor's readings. `fixed:0.5` renders a fixed fraction instead; unset or `off` leaves Brush unchanged. Needs an importance-ordered scene (`tools/order_gaussians.py`). |
+| `ADAPTIVE_MODE=policy` | Let the adaptive policy choose the detail tier from the monitor's readings (`policy/`). Baselines: `off` (default, Brush unchanged), `fixed:0.5`, `device-tier` (one tier from the GPU budget at load, FLoD-style), `distance` (camera-distance LOD, Octree-GS/LODGE-style), `budget:150` (fixed splat memory budget in MB, MoQSplat-style), `thermal-step` (step down on a thermal warning, Unity Adaptive Performance-style). Needs an importance-ordered scene (`tools/order_gaussians.py`). An overlay shows the live state. |
 
 ```
 cd external/brush
