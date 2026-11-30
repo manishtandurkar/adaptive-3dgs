@@ -15,7 +15,7 @@ Week 4. Adaptive policy running live on macOS. Windows work deferred.
 - [ ] Brush verified on the Windows test laptop (deferred)
 - [x] Literature re-check: gap holds for 3DGS, claim narrowed (see `research.md`)
 - [x] Resource monitor, macOS backend (`monitor/`, see `monitor/README.md`)
-- [ ] Resource monitor, Windows backend (DXGI) (deferred)
+- [ ] Resource monitor, Windows backend (DXGI, NVML thermal): written, not yet tested on Windows
 - [x] Importance-ordered scenes and runtime detail tiers with GPU eviction
 - [x] Per-tier render time, memory and PSNR/SSIM/LPIPS on the M5
 - [x] Adaptive policy in C++ with hysteresis and doctest tests (`policy/`), live in Brush
@@ -38,7 +38,7 @@ Week 4. Adaptive policy running live on macOS. Windows work deferred.
 external/brush/        Brush renderer (git submodule, our fork)
 monitor/               Resource-pressure monitor (Rust crate, linked into Brush)
 policy/                Adaptive detail policy (C++ + Rust bindings, doctest tests)
-tools/                 Scene ordering, tier quality metrics, memory-pressure generator
+tools/                 Scene ordering, tier quality metrics, memory and VRAM pressure generators
 scripts/get_scenes.sh  Downloads pretrained scenes into scenes/
 scenes/                Scene files (not committed)
 CLAUDE.md              Project brief and conventions
@@ -79,7 +79,7 @@ No CUDA toolkit, conda, or WSL needed.
 ```
 python3 -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
-pip install numpy pandas matplotlib scipy pillow imageio opencv-python plyfile torch torchvision torchmetrics lpips scikit-image psutil tqdm
+pip install numpy pandas matplotlib scipy pillow imageio opencv-python plyfile torch torchvision torchmetrics lpips scikit-image psutil tqdm wgpu
 ```
 
 ### 4. Download scenes

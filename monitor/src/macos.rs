@@ -66,6 +66,7 @@ impl Reader {
             sys_mem_pressure: sysctl_u32(c"kern.memorystatus_vm_pressure_level"),
             sys_mem_free_pct: sysctl_u32(c"kern.memorystatus_level"),
             thermal_state: Some(info.thermalState().0 as u32),
+            gpu_temp_c: None,
             on_battery,
             battery_pct,
             low_power_mode: Some(info.isLowPowerModeEnabled()),

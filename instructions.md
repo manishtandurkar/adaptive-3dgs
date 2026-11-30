@@ -181,7 +181,7 @@ Then install the packages:
 
 ```powershell
 python -m pip install --upgrade pip
-pip install numpy pandas matplotlib scipy pillow imageio opencv-python plyfile torch torchvision torchmetrics lpips scikit-image psutil tqdm
+pip install numpy pandas matplotlib scipy pillow imageio opencv-python plyfile torch torchvision torchmetrics lpips scikit-image psutil tqdm wgpu
 ```
 
 This downloads about 1 GB and takes a few minutes. Verify:
@@ -284,6 +284,115 @@ Send the following in the team chat:
 
 ---
 
+## Part 8: Test the resource monitor and benchmarks on Windows
+
+Do this after Parts 1-7 work. Keep the laptop plugged in unless a step says otherwise, close
+other apps, and keep Task Manager (Performance tab, GPU) open next to Brush to compare
+numbers. Paste each step's output into the team chat.
+
+If you set up the environment before this part was added, install the one new package:
+`pip install wgpu`.
+
+### 8.1 Monitor on its own
+
+```powershell
+cd C:\dev\adaptive-3dgs\monitor
+cargo test
+cargo run --example probe 15
+```
+
+`cargo test` should pass. The probe prints one line per second. Check:
+
+- the `adapter 0`, `adapter 1` lines at the top list your GPUs;
+- `budget` is close to the "Dedicated GPU memory" in Task Manager (a bit lower is normal);
+- `free` is close to 100 minus the memory % in Task Manager's Memory tab;
+- `battery` and `low_power`: unplug the charger and turn on battery saver for a few
+  seconds; both should change. Plug back in afterwards;
+- NVIDIA only: `thermal` is a number (usually 0) and `gpu_temp` is close to the GPU
+  temperature in Task Manager. On AMD or Intel GPUs both are `None`, which is expected.
+
+### 8.2 Policy tests under MSVC
+
+With CMake from Part 1.5:
+
+```powershell
+cd C:\dev\adaptive-3dgs\policy
+cmake -S . -B build
+cmake --build build --config Release
+ctest --test-dir build -C Release --output-on-failure
+```
+
+All tests should pass.
+
+### 8.3 Brush with the monitor
+
+Rebuild Brush (Part 5) so it picks up the Windows monitor, then reorder the scene once:
+
+```powershell
+cd C:\dev\adaptive-3dgs
+python tools\order_gaussians.py scenes\bonsai\point_cloud.ply scenes\bonsai\point_cloud_ordered.ply
+cd external\brush
+$env:ADAPTIVE_MODE="policy"; $env:ADAPTIVE_CONTINUOUS="1"; $env:ADAPTIVE_LOG="..\..\logs\win_check.csv"; $env:RUST_LOG="info"
+.\target\release\brush.exe --with-viewer ..\..\scenes\bonsai\point_cloud_ordered.ply
+```
+
+Check:
+
+- the console prints `pressure-monitor: reading GPU memory from adapter N: <name>` and the
+  name is the GPU Task Manager shows Brush using;
+- the overlay's `gpu mem` used value rises when the scene loads and is close to Brush's
+  "Dedicated GPU memory" usage in Task Manager (Details tab, add the "Dedicated GPU
+  memory" column);
+- `logs\win_check.csv` has numbers in `gpu_alloc_bytes`, `gpu_budget_bytes`,
+  `sys_mem_free_pct`, and (NVIDIA) `thermal_state` and `gpu_temp_c`.
+
+Close Brush, then clear the variables before the next step:
+`Remove-Item Env:ADAPTIVE_MODE, Env:ADAPTIVE_CONTINUOUS, Env:ADAPTIVE_LOG`
+
+### 8.4 VRAM pressure generator
+
+```powershell
+cd C:\dev\adaptive-3dgs
+python tools\vramhog.py --list
+python tools\vramhog.py --gb 1 --ramp 5 --hold 10
+```
+
+`--list` should show the same GPU Brush uses. During the second command, Task Manager's
+dedicated GPU memory should rise by about 1 GB and drop back when it exits. If the wrong GPU
+rises, try `--power low-power`.
+
+### 8.5 Benchmarks
+
+Replace `<gpu>` with a short GPU name, e.g. `win-gtx1650`. Leave the Brush window visible
+and do not touch the laptop while a run is going.
+
+VRAM pressure, all modes (about 15 minutes). Set `--vram-gb` to about half of your dedicated
+GPU memory:
+
+```powershell
+python tools\run_bench.py --scenario vram --vram-gb 2 --device <gpu>
+```
+
+System memory pressure, all modes (about 15 minutes). Set `--max-gb` to about 70% of your
+RAM:
+
+```powershell
+python tools\run_bench.py --scenario memory --max-gb 10 --device <gpu>
+```
+
+Sustained load for thermal throttling (about 50 minutes, three 15-minute runs; plugged in):
+
+```powershell
+python tools\run_bench.py --scenario sustained --duration 900 --modes off thermal-step policy --device <gpu>
+```
+
+Results go to `logs\bench_<date>_<gpu>_bonsai_<scenario>\`. Zip each folder and share it.
+Optionally repeat the vram run with the bigger scene, which is the one most likely to make
+the fixed-detail baseline stutter: download bicycle with `bash scripts/get_scenes.sh` in Git
+Bash, reorder it like bonsai, and add `--scene scenes\bicycle\point_cloud_ordered.ply`.
+
+---
+
 ## Troubleshooting
 
 | Problem | Fix |
@@ -298,6 +407,9 @@ Send the following in the team chat:
 | Brush window opens but is black or crashes | Update the GPU driver (Part 1.1). Then report the GPU model and error to the team. |
 | Brush runs very slowly | Check it is using the dedicated GPU (Part 6). |
 | Scene file not found | Make sure Part 4 finished and `scenes\bonsai\point_cloud.ply` exists (~309 MB). |
+| Monitor build fails in `win.rs` | Paste the full error to the team; the Windows backend has not been compiled on Windows yet. |
+| Overlay `gpu mem` stays 0 or shows the wrong GPU | Paste the `pressure-monitor:` lines from the console. |
+| `vramhog.py` fails with `No module named wgpu` | `pip install wgpu` inside the activated `.venv`. |
 
 ---
 

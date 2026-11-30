@@ -1,4 +1,4 @@
-//! Platforms without a backend yet (Windows DXGI backend is planned). Reports nothing.
+//! Platforms without a backend (neither macOS nor Windows). Reports nothing.
 
 use crate::OsReadings;
 

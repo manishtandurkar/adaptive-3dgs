@@ -8,7 +8,8 @@ Prints one line per step with a timestamp so the phases can be lined up with the
 monitor CSV.
 
 With --target-free-pct it instead allocates until the kernel's free-memory figure
-(macOS kern.memorystatus_level) drops to the target, and keeps topping up while holding,
+(macOS kern.memorystatus_level; Windows available / total physical memory, the same
+figure the pressure monitor logs) drops to the target, and keeps topping up while holding,
 so separate runs see the same pressure regardless of what else the system is doing.
 
 Usage:
@@ -27,6 +28,10 @@ CHUNK_BYTES = 256 * 2**20
 
 
 def free_pct() -> int:
+    if sys.platform == "win32":
+        import psutil
+        vm = psutil.virtual_memory()
+        return int(vm.available * 100 // vm.total)
     out = subprocess.run(["sysctl", "-n", "kern.memorystatus_level"], capture_output=True, text=True, check=True)
     return int(out.stdout.strip())
 

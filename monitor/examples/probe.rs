@@ -19,7 +19,7 @@ fn main() -> std::io::Result<()> {
         let s = h.latest();
         let o = s.os;
         println!(
-            "t={:>6.1}s  gpu alloc {:>9}  budget {:>9}  headroom {:>9}  mem_pressure {:?} free {:?}%  thermal {:?}  battery {:?} {:?}%  low_power {:?}",
+            "t={:>6.1}s  gpu alloc {:>9}  budget {:>9}  headroom {:>9}  mem_pressure {:?} free {:?}%  thermal {:?} gpu_temp {:?}C  battery {:?} {:?}%  low_power {:?}",
             s.t_ms / 1000.0,
             mb(o.gpu_alloc_bytes),
             mb(o.gpu_budget_bytes),
@@ -28,6 +28,7 @@ fn main() -> std::io::Result<()> {
             o.sys_mem_pressure,
             o.sys_mem_free_pct,
             o.thermal_state,
+            o.gpu_temp_c,
             o.on_battery,
             o.battery_pct,
             o.low_power_mode,

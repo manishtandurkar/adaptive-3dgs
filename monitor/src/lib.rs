@@ -21,9 +21,14 @@ mod macos;
 #[cfg(target_os = "macos")]
 use macos as backend;
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "windows")]
+mod win;
+#[cfg(target_os = "windows")]
+use win as backend;
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
 mod fallback;
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
 use fallback as backend;
 
 /// Device state read from OS APIs.
@@ -31,7 +36,8 @@ use fallback as backend;
 pub struct OsReadings {
     /// Bytes currently allocated by this process on the GPU device.
     pub gpu_alloc_bytes: Option<u64>,
-    /// Bytes the GPU can use before performance degrades (macOS: recommendedMaxWorkingSetSize).
+    /// Bytes the GPU can use before performance degrades (macOS: recommendedMaxWorkingSetSize,
+    /// Windows: DXGI video memory budget).
     pub gpu_budget_bytes: Option<u64>,
     /// System memory pressure level: 1 normal, 2 warning, 4 critical (macOS kernel levels).
     pub sys_mem_pressure: Option<u32>,
@@ -39,6 +45,8 @@ pub struct OsReadings {
     pub sys_mem_free_pct: Option<u32>,
     /// Thermal state: 0 nominal, 1 fair, 2 serious, 3 critical.
     pub thermal_state: Option<u32>,
+    /// GPU temperature in degrees C (Windows with an NVIDIA GPU only).
+    pub gpu_temp_c: Option<u32>,
     pub on_battery: Option<bool>,
     pub battery_pct: Option<u32>,
     pub low_power_mode: Option<bool>,
@@ -75,7 +83,7 @@ pub struct Sample {
 pub const CSV_HEADER: &str = "t_ms,gpu_alloc_bytes,gpu_budget_bytes,gpu_headroom_bytes,\
 sys_mem_pressure,sys_mem_free_pct,thermal_state,on_battery,battery_pct,low_power_mode,\
 render_ms,render_count,ui_frame_ms,num_splats,burn_bytes_in_use,burn_bytes_reserved,\
-tier,pressure_reasons";
+tier,pressure_reasons,gpu_temp_c";
 
 fn cell<T: ToString>(v: Option<T>) -> String {
     v.map_or_else(String::new, |v| v.to_string())
@@ -103,6 +111,7 @@ impl Sample {
             cell(self.burn_bytes_reserved),
             cell(self.tier),
             cell(self.pressure_reasons),
+            cell(o.gpu_temp_c),
         ]
         .join(",")
     }
